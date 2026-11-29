@@ -10,6 +10,8 @@ interface FlowOpts {
   onYes?: () => void
   /** called after the lead actually changed (sale saved / lead closed) so the screen can refresh */
   onDone?: () => void
+  /** open this order of the customer instead of the latest one */
+  orderId?: number
 }
 interface Ctx {
   confirmSale: (customerId: number, opts?: FlowOpts) => void
@@ -29,6 +31,7 @@ export const CLOSE_REASONS = ['Bought elsewhere', 'Price too high', 'Not interes
 export function SaleFlowProvider({ children }: { children: ReactNode }) {
   const { confirm, notify } = useFeedback()
   const [orderFor, setOrderFor] = useState<number | null>(null)
+  const [orderId, setOrderId] = useState<number | undefined>()
   const [closeFor, setCloseFor] = useState<number | null>(null)
   const [reason, setReason] = useState('')
   const [detail, setDetail] = useState('')
@@ -36,7 +39,7 @@ export function SaleFlowProvider({ children }: { children: ReactNode }) {
   const opts = useRef<FlowOpts>({})
   const dirty = useRef(false)
 
-  const openOrder = useCallback((id: number, o: FlowOpts = {}) => { opts.current = o; dirty.current = false; setOrderFor(id) }, [])
+  const openOrder = useCallback((id: number, o: FlowOpts = {}) => { opts.current = o; dirty.current = false; setOrderId(o.orderId); setOrderFor(id) }, [])
 
   const confirmSale = useCallback(async (id: number, o: FlowOpts = {}) => {
     const ok = await confirm(
@@ -86,7 +89,7 @@ export function SaleFlowProvider({ children }: { children: ReactNode }) {
           <IconButton onClick={closeOrder} aria-label="Close"><CloseIcon /></IconButton>
         </Box>
         {orderFor !== null && (
-          <OrderForm key={orderFor} customerId={orderFor} embedded
+          <OrderForm key={`${orderFor}-${orderId ?? 'latest'}`} customerId={orderFor} orderId={orderId} embedded
             onSaved={() => { dirty.current = true }}
             onCancel={closeOrder}
             onDone={closeOrder} />

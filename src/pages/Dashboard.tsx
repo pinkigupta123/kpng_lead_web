@@ -21,6 +21,7 @@ import { STATUSES, statusLabel, type Customer, type User } from '../types'
 import StatusChip, { STATUS_COLORS } from '../components/StatusChip'
 import StatCard from '../components/StatCard'
 import PageHeader from '../components/PageHeader'
+import SalesSummary from '../components/SalesSummary'
 
 type Period = 'today' | '7d' | '30d' | 'month' | 'all'
 const PERIODS: { value: Period; label: string }[] = [
@@ -90,7 +91,7 @@ export default function Dashboard() {
   const [period, setPeriod] = useState<Period>('30d')
 
   useEffect(() => {
-    fetchAllLeads().then(setLeads).catch(() => { setError('Failed to load dashboard data'); setLeads([]) })
+    fetchAllLeads().then((all) => setLeads(all.filter((l) => !l.is_direct))).catch(() => { setError('Failed to load dashboard data'); setLeads([]) })
     if (admin) {
       api.get('/lead/executives').then((r) => {
         const l = r.data?.data || r.data
@@ -299,6 +300,9 @@ export default function Dashboard() {
         }
       />
       {error && <Typography color="error" sx={{ mb: 2 }}>{error}</Typography>}
+
+      <SalesSummary period={periodLabel} from={start ? dayKey(start) : undefined}
+        executiveId={exec === 'all' ? undefined : exec} branch={branch === 'all' ? undefined : branch} />
 
       {/* KPIs */}
       <Grid container spacing={2} sx={{ mb: 2 }}>

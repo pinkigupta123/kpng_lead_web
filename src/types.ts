@@ -73,6 +73,8 @@ export interface Customer {
   device_model: string | null
   customer_query: string | null
   status: CustomerStatus
+  /** record created by a direct sale: a customer, but never a lead */
+  is_direct?: boolean
   followup_date: string | null
   notes: string | null
   created_at: string

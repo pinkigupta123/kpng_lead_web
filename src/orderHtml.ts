@@ -7,6 +7,7 @@ export interface OrderPayment { method: PayMethod; provider?: string | null; amo
 export interface LeadOrder {
   id: number;
   customer_id: number;
+  sale_type?: 'lead' | 'direct';
   order_no: string | null;
   order_date: string;
   name: string;
@@ -16,6 +17,8 @@ export interface LeadOrder {
   gst_no?: string | null;
   items: OrderItem[];
   total: number;
+  /** unpaid balance that was let off */
+  waived_amount?: number | null;
   payments: OrderPayment[];
   offers?: string[] | null;
   sales_person?: string | null;
@@ -110,6 +113,7 @@ export function orderHtml(o: LeadOrder, company = 'KPNG Technologies'): string {
     <table>
       ${payRows}
       <tr class="total"><td>Total paid</td><td class="r">${paid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td><td></td></tr>
+      ${Number(o.waived_amount) > 0 ? `<tr><td>Waived amount</td><td class="r">${Number(o.waived_amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td><td></td></tr>` : ''}
     </table>
   </div>
 

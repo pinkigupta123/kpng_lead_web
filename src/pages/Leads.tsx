@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  Chip,
   Box, Button, CircularProgress, Drawer, IconButton, InputAdornment, MenuItem, Paper, Table, TableBody, TableCell,
   TableContainer, TableHead, TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
@@ -178,6 +179,7 @@ export default function Leads() {
         </TextField>
                   {admin && <Button variant="outlined" startIcon={exporting ? <CircularProgress size={16} /> : <DownloadIcon />} onClick={exportCsv} disabled={exporting} sx={{ minWidth: 112, whiteSpace: 'nowrap' }}>Export</Button>}
                   {canBulk && <Button variant="outlined" startIcon={<GroupAddIcon />} onClick={() => setBulkOpen(true)}>Add multiple</Button>}
+                  <Button variant="outlined" onClick={() => nav('/direct-sale')} sx={{ whiteSpace: 'nowrap' }}>Direct sale</Button>
                   <Button variant="contained" startIcon={<AddIcon />} onClick={() => { setEditId(null); setPanel(true) }}>Add lead</Button>
         </Box>
       </Box>
@@ -196,7 +198,7 @@ export default function Leads() {
             <TableBody>
               {rows.map((c) => (
                 <TableRow key={c.id} hover sx={{ cursor: 'pointer' }} onClick={() => nav(`/leads/${c.id}`)}>
-                  <TableCell sx={{ fontWeight: 600 }}>{c.name}</TableCell>
+                  <TableCell sx={{ fontWeight: 600 }}>{c.name}{c.is_direct && <Chip size="small" variant="outlined" label="Direct sale" sx={{ ml: 1 }} />}</TableCell>
                   <TableCell>{c.mobile}</TableCell>
                   <TableCell>{[c.company, c.city].filter(Boolean).join(' · ') || '—'}</TableCell>
                   <TableCell>{c.interested_product || '—'}</TableCell>

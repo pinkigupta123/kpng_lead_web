@@ -5,7 +5,7 @@ import {
 } from '@mui/material'
 import Grid from '@mui/material/Grid'
 import EditIcon from '@mui/icons-material/Edit'
-import PrintIcon from '@mui/icons-material/Print'
+import ShareIcon from '@mui/icons-material/Share'
 import WhatsAppIcon from '@mui/icons-material/WhatsApp'
 import EventIcon from '@mui/icons-material/Event'
 import EditNoteIcon from '@mui/icons-material/EditNote'
@@ -21,7 +21,7 @@ import ActivityFeed from '../components/ActivityFeed'
 import { useCloseLead, useConfirmSale } from '../hooks/useConfirmSale'
 import { useSaleFlow } from '../components/SaleFlow'
 import { METHOD_LABEL, money, type LeadOrder } from '../orderHtml'
-import { printOrder } from '../orderPrint'
+import OrderPreviewDialog from '../components/OrderPreviewDialog'
 import { STATUSES, statusLabel, type Customer } from '../types'
 
 const tomorrow = () => localDate(1)
@@ -42,7 +42,8 @@ export default function LeadDetail() {
   const confirmSale = useConfirmSale()
   const closeLead = useCloseLead()
   const { openOrder } = useSaleFlow()
-  const [order, setOrder] = useState<LeadOrder | null>(null)
+  const [orders, setOrders] = useState<LeadOrder[]>([])
+  const [previewOrder, setPreviewOrder] = useState<LeadOrder | null>(null)
   const [c, setC] = useState<Customer | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -62,8 +63,7 @@ export default function LeadDetail() {
         const lead = r.data?.data || r.data
         setC(lead)
         // a confirmed sale has an order confirmation form behind it
-        if (lead?.status === 'purchased') api.get(`/lead/customers/${id}/order`).then((o) => setOrder(o.data?.order ?? null)).catch(() => {})
-        else setOrder(null)
+        api.get(`/lead/customers/${id}/order`).then((o) => setOrders(o.data?.orders ?? (o.data?.order ? [o.data.order] : []))).catch(() => setOrders([]))
       })
       .catch((e) => {
         notify(e?.response?.status === 403 ? "You don't have access to this lead." : 'Failed to load lead', 'error')
@@ -136,27 +136,30 @@ export default function LeadDetail() {
 
       <Grid container spacing={2} sx={{ flexWrap: { lg: 'nowrap' }, flex: 1, minHeight: 0 }}>
         <Grid size={{ xs: 12, lg: 7 }} sx={{ minHeight: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          {c.status === 'purchased' && (
+          {(c.status === 'purchased' || orders.length > 0) && (
             <Card sx={{ p: 2.5, flexShrink: 0 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5 }}>
-                <Box>
-                  <Typography variant="overline" color="primary" sx={{ fontWeight: 700 }}>Order confirmation</Typography>
-                  {order ? (
-                    <>
-                      <Typography sx={{ fontWeight: 800 }}>{order.order_no} · {money(order.total)}</Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        {order.payments.map((p) => `${METHOD_LABEL[p.method]}${p.provider ? ` (${p.provider})` : ''}`).join(', ')}
-                      </Typography>
-                    </>
-                  ) : (
-                    <Typography variant="body2" color="text.secondary">This sale is confirmed but has no order confirmation form yet.</Typography>
-                  )}
-                </Box>
-                <Box sx={{ display: 'flex', gap: 1 }}>
-                  {order && <Button size="small" variant="outlined" startIcon={<PrintIcon />} onClick={() => { if (!printOrder(order)) notify('Allow pop-ups to print the order', 'error') }}>Print / PDF</Button>}
-                  <Button size="small" variant="contained" onClick={() => openOrder(c.id, { onDone: load })}>{order ? 'View / edit' : 'Fill order form'}</Button>
-                </Box>
+                <Typography variant="overline" color="primary" sx={{ fontWeight: 700 }}>Orders{orders.length ? ` (${orders.length})` : ''}</Typography>
+                {orders.length
+                  ? <Button size="small" variant="contained" onClick={() => nav(`/direct-sale?mobile=${c.mobile}`)}>New sale</Button>
+                  : <Button size="small" variant="contained" onClick={() => openOrder(c.id, { onDone: load })}>Fill order form</Button>}
               </Box>
+              {!orders.length && <Typography variant="body2" color="text.secondary">This sale is confirmed but has no order confirmation form yet.</Typography>}
+              {orders.map((o) => (
+                <Box key={o.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, py: 1, borderTop: 1, borderColor: 'divider', mt: 1 }}>
+                  <Box>
+                    <Typography sx={{ fontWeight: 800 }}>{o.order_no} · {money(o.total)}</Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      {[String(o.order_date).slice(0, 10), o.sale_type === 'direct' ? 'Direct sale' : 'From lead',
+                        o.payments.map((p) => `${METHOD_LABEL[p.method]}${p.provider ? ` (${p.provider})` : ''}`).join(', ')].join(' · ')}
+                    </Typography>
+                  </Box>
+                  <Box sx={{ display: 'flex', gap: 1 }}>
+                    <Button size="small" variant="outlined" startIcon={<ShareIcon />} onClick={() => setPreviewOrder(o)}>Preview and share</Button>
+                    <Button size="small" onClick={() => openOrder(c.id, { orderId: o.id, onDone: load })}>View / edit</Button>
+                  </Box>
+                </Box>
+              ))}
             </Card>
           )}
           <Card sx={{ p: 3.5, flexShrink: 0 }}>
@@ -270,6 +273,7 @@ export default function LeadDetail() {
       </Dialog>
 
       <CompleteFollowupDialog target={completeT} onClose={() => setCompleteT(null)} onDone={load} />
+      <OrderPreviewDialog order={previewOrder} onClose={() => setPreviewOrder(null)} />
       <WhatsAppDialog lead={waOpen ? c : null} onClose={() => setWaOpen(false)} onSent={load} />
     </Box>
   )

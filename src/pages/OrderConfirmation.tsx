@@ -4,7 +4,7 @@ import {
 } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
-import PrintIcon from '@mui/icons-material/Print'
+import ShareIcon from '@mui/icons-material/Share'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import { useNavigate, useParams } from 'react-router-dom'
 import api, { errMsg } from '../api/client'
@@ -14,7 +14,7 @@ import { useLeadOptions } from '../hooks/useLeadOptions'
 import { localDate } from '../dates'
 import PageHeader from '../components/PageHeader'
 import { METHOD_LABEL, money, paymentLine, type LeadOrder, type PayMethod } from '../orderHtml'
-import { printOrder } from '../orderPrint'
+import OrderPreviewDialog from '../components/OrderPreviewDialog'
 
 type ItemRow = { particulars: string; unit: string; amount: string }
 type PayRow = { method: PayMethod; provider: string; customProvider: string; amount: string; cashback: string; reference: string }
@@ -38,15 +38,20 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
  * Order Confirmation form: filled when a lead turns into a sale. Saving it marks the lead as Confirmed (Purchased),
  * keeps the order on the lead, and the order can be printed / saved as a PDF that looks like the paper form.
  */
-export function OrderForm({ customerId, embedded = false, onCancel, onDone, onSaved }: {
-  customerId: number
+export function OrderForm({ customerId, orderId, direct, embedded = false, onCancel, onDone, onSaved }: {
+  /** the lead being confirmed; not given for a direct sale */
+  customerId?: number
+  /** edit this order of the customer instead of the latest one */
+  orderId?: number
+  /** direct sale: what is already known about the customer with this mobile number */
+  direct?: { mobile: string; isNew: boolean; name: string; email: string; address: string }
   /** shown inside the side drawer: no page header, tighter layout */
   embedded?: boolean
   onCancel: () => void
   /** called when the user is finished (after saving, or "Back to lead") */
   onDone: (saved: boolean) => void
   /** called right after the order is saved (the lead is now Confirmed) so the caller can refresh */
-  onSaved?: () => void
+  onSaved?: (order: LeadOrder) => void
 }) {
   const id = customerId
   const { notify, confirm } = useFeedback()
@@ -57,6 +62,10 @@ export function OrderForm({ customerId, embedded = false, onCancel, onDone, onSa
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState<LeadOrder | null>(null)
+  const [preview, setPreview] = useState(false)
+  const [savedId, setSavedId] = useState<number | null>(null)
+  const [savedFor, setSavedFor] = useState<number | null>(null)
+  const [leadSource, setLeadSource] = useState('Walk-in') // asked only for a new direct-sale customer
   const [existing, setExisting] = useState(false)
 
   const [orderDate, setOrderDate] = useState(localDate())
@@ -67,6 +76,7 @@ export function OrderForm({ customerId, embedded = false, onCancel, onDone, onSa
   const [gst, setGst] = useState('')
   const [items, setItems] = useState<ItemRow[]>([emptyItem()])
   const [pays, setPays] = useState<PayRow[]>([emptyPay()])
+  const [waived, setWaived] = useState(0)
   const [offers, setOffers] = useState<string[]>([])
   const [offerOther, setOfferOther] = useState('')
   const [salesPerson, setSalesPerson] = useState(me?.name || '')
@@ -82,16 +92,22 @@ export function OrderForm({ customerId, embedded = false, onCancel, onDone, onSa
     setPays(o.payments.length ? o.payments.map((p) => ({
       method: p.method, provider: p.provider || '', customProvider: '', amount: String(p.amount), cashback: p.cashback ? String(p.cashback) : '', reference: p.reference || '',
     })) : [emptyPay()])
+    setWaived(Number(o.waived_amount) || 0)
     setOffers(o.offers || [])
     setSalesPerson(o.sales_person || ''); setStore(o.store || ''); setCashCounter(o.cash_counter || ''); setVerifiedBy(o.verified_by || ''); setNotes(o.notes || '')
   }
 
   useEffect(() => {
     let live = true
+    if (direct) {
+      setName(direct.name); setMobile(direct.mobile); setEmail(direct.email); setAddress(direct.address)
+      setLoading(false)
+      return
+    }
     Promise.all([api.get(`/lead/customers/${id}`), api.get(`/lead/customers/${id}/order`)])
       .then(([lead, ord]) => {
         if (!live) return
-        const o: LeadOrder | null = ord.data?.order ?? null
+        const o: LeadOrder | null = (orderId ? ord.data?.orders?.find((x: LeadOrder) => x.id === orderId) : ord.data?.order) ?? null
         if (o) { fill(o); setExisting(true) } else {
           const c = lead.data?.data || lead.data
           setName(c.name || ''); setMobile(c.mobile || ''); setEmail(c.email || '')
@@ -103,11 +119,14 @@ export function OrderForm({ customerId, embedded = false, onCancel, onDone, onSa
       .finally(() => live && setLoading(false))
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id])
+  }, [id, orderId])
 
   const total = useMemo(() => items.reduce((s, i) => s + num(i.amount), 0), [items])
   const paid = useMemo(() => pays.reduce((s, p) => s + num(p.amount), 0), [pays])
-  const mismatch = Math.abs(total - paid) > 0.009
+  const balance = Math.round((total - paid) * 100) / 100
+  // a waiver counts only while it equals the unpaid balance, so changing any amount drops it
+  const grace = waived > 0 && Math.abs(balance - waived) < 0.009 ? waived : 0
+  const mismatch = Math.abs(balance - grace) > 0.009
   const providersFor = (m: PayMethod) =>
     (m === 'card' ? options.card_provider : m === 'upi' ? options.upi_provider : m === 'finance' ? options.finance_provider : []).map((o) => o.label)
 
@@ -145,13 +164,19 @@ export function OrderForm({ customerId, embedded = false, onCancel, onDone, onSa
           provider: hasProvider(p.method) ? (p.provider === 'Other' ? (p.customProvider.trim() || 'Other') : p.provider) || null : null,
           amount: num(p.amount), cashback: p.cashback ? num(p.cashback) : null, reference: p.reference.trim() || null,
         })),
+        waived_amount: grace,
+        lead_source: direct?.isNew ? leadSource : undefined,
         offers: [...offers, ...(offerOther.trim() ? [offerOther.trim()] : [])],
         sales_person: salesPerson.trim() || null, store: store.trim() || null, cash_counter: cashCounter.trim() || null,
         verified_by: verifiedBy.trim() || null, notes: notes.trim() || null,
       }
-      const r = await api.post(`/lead/customers/${id}/order`, body)
+      const r = direct && !saved && !savedId
+        ? await api.post('/lead/direct-sale', body)
+        : await api.post(`/lead/customers/${id ?? savedFor}/order`, { ...body, order_id: orderId ?? savedId ?? undefined })
       setSaved(r.data.order)
-      onSaved?.()
+      setSavedId(r.data.order.id); setSavedFor(r.data.order.customer_id) // saving again edits this same order
+      setPreview(true) // the order is ready: show it with the share options
+      onSaved?.(r.data.order)
     } catch (e) {
       setError(errMsg(e, 'Could not save the order. Please try again.'))
     } finally {
@@ -174,14 +199,16 @@ export function OrderForm({ customerId, embedded = false, onCancel, onDone, onSa
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
             {saved.payments.map((p) => `${paymentLine(p)} ${money(p.amount)}`).join('  ·  ')}
           </Typography>
+          {Number(saved.waived_amount) > 0 && <Typography variant="body2" color="text.secondary">Waived {money(saved.waived_amount)}</Typography>}
           <Stack spacing={1.25} sx={{ mt: 3 }}>
-            <Button variant="contained" startIcon={<PrintIcon />} onClick={() => { if (!printOrder(saved)) notify('Allow pop-ups to print the order', 'error') }}>
-              Print / save as PDF
+            <Button variant="contained" startIcon={<ShareIcon />} onClick={() => setPreview(true)}>
+              Preview and share
             </Button>
             <Button variant="outlined" onClick={() => setSaved(null)}>Edit order</Button>
-            <Button onClick={() => onDone(true)}>{embedded ? 'Done' : 'Back to lead'}</Button>
+            <Button onClick={() => onDone(true)}>{embedded || direct ? 'Done' : 'Back to lead'}</Button>
           </Stack>
         </Card>
+        <OrderPreviewDialog order={preview ? saved : null} onClose={() => setPreview(false)} />
       </Box>
     )
   }
@@ -191,8 +218,8 @@ export function OrderForm({ customerId, embedded = false, onCancel, onDone, onSa
     <Box sx={{ width: '100%', maxWidth: embedded ? undefined : 900, mx: 'auto', p: embedded ? 2.5 : 0, boxSizing: 'border-box' }}>
       {!embedded && (
         <PageHeader
-          title={existing ? 'Edit order' : 'Order confirmation'}
-          subtitle={existing ? 'Update the order details.' : 'Fill this in to confirm the sale. The lead is marked Confirmed when you save.'}
+          title={existing ? 'Edit order' : direct ? 'Direct sale' : 'Order confirmation'}
+          subtitle={existing ? 'Update the order details.' : 'Fill this in to confirm the sale.'}
         />
       )}
       {embedded && (
@@ -207,9 +234,14 @@ export function OrderForm({ customerId, embedded = false, onCancel, onDone, onSa
           <TextField size="small" type="date" label="Date" value={orderDate} onChange={(e) => setOrderDate(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
           <TextField size="small" label="GST No." value={gst} onChange={(e) => setGst(e.target.value.toUpperCase())} slotProps={{ htmlInput: { maxLength: 15 } }} />
           <TextField size="small" label="Name *" value={name} onChange={(e) => setName(e.target.value)} />
-          <TextField size="small" label="Mobile *" value={mobile} onChange={(e) => setMobile(e.target.value.replace(/[^0-9]/g, ''))} slotProps={{ htmlInput: { maxLength: 10 } }} />
+          <TextField size="small" label="Mobile *" value={mobile} onChange={(e) => setMobile(e.target.value.replace(/[^0-9]/g, ''))} slotProps={{ htmlInput: { maxLength: 10 } }} disabled={!!direct} />
           <TextField size="small" label="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
           <TextField size="small" label="Address" value={address} onChange={(e) => setAddress(e.target.value)} />
+          {direct?.isNew && (
+            <TextField select size="small" label="Lead source" value={leadSource} onChange={(e) => setLeadSource(e.target.value)}>
+              {[...new Set(['Walk-in', ...options.lead_source.map((o) => o.label)])].map((l) => <MenuItem key={l} value={l}>{l}</MenuItem>)}
+            </TextField>
+          )}
         </Box>
       </Section>
 
@@ -264,7 +296,19 @@ export function OrderForm({ customerId, embedded = false, onCancel, onDone, onSa
           <Button size="small" startIcon={<AddIcon />} onClick={() => setPays((r) => [...r, emptyPay()])}>Add payment</Button>
           <Typography sx={{ fontWeight: 800, fontSize: '1.2rem', color: mismatch ? 'warning.main' : 'success.main' }}>Paid {money(paid)}</Typography>
         </Box>
-        {mismatch && <Alert severity="warning" sx={{ mt: 1.5 }}>Payments {paid > total ? 'are more than' : 'are less than'} the order total ({money(total)}).</Alert>}
+        {mismatch && (
+          <Alert severity="warning" sx={{ mt: 1.5, alignItems: 'center' }}
+            action={balance > 0 && paid > 0
+              ? <Button color="warning" variant="outlined" size="small" onClick={() => setWaived(balance)}>Waive balance of {money(balance)}</Button>
+              : undefined}>
+            Payments {paid > total ? 'are more than' : 'are less than'} the order total ({money(total)}).
+          </Alert>
+        )}
+        {grace > 0 && (
+          <Alert severity="success" sx={{ mt: 1.5, alignItems: 'center' }} action={<Button color="inherit" size="small" onClick={() => setWaived(0)}>Undo</Button>}>
+            {money(grace)} waived. Order total {money(total)}, paid {money(paid)}.
+          </Alert>
+        )}
       </Section>
 
       <Section title="Offers" hint="Tick what the customer was given">
