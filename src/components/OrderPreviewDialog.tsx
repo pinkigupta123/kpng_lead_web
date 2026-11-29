@@ -84,7 +84,7 @@ export default function OrderPreviewDialog({ order, onClose }: { order: LeadOrde
           : !isPhone() && <Typography variant="caption" color="text.secondary">On a computer, WhatsApp downloads the PDF first. Choose a chat and attach the file.</Typography>}
       </Box>
       <DialogActions sx={{ px: 3, pb: 2, flexWrap: 'wrap', gap: 1 }}>
-        <Button startIcon={<PrintIcon />} sx={{ mr: 'auto' }} onClick={() => { if (!printOrder(order)) notify('Allow pop-ups to print the order', 'error') }}>Print</Button>
+        <Button startIcon={<PrintIcon />} sx={{ mr: 'auto' }} onClick={() => printOrder(order)}>Print</Button>
         <Button startIcon={<DownloadIcon />} disabled={!file} onClick={() => file && download(file)}>Download PDF</Button>
         {canShareFile && <Button variant="outlined" startIcon={<ShareIcon />} onClick={share}>Share PDF</Button>}
         <Button variant="contained" color="success" startIcon={<WhatsAppIcon />} disabled={!file && !failed} onClick={whatsapp}>

@@ -4,18 +4,19 @@ import CloseIcon from '@mui/icons-material/Close'
 import api, { errMsg } from '../api/client'
 import { useFeedback } from './Feedback'
 import { OrderForm } from '../pages/OrderConfirmation'
+import DirectSaleForm from '../pages/DirectSale'
 
 interface FlowOpts {
   /** called as soon as the user agrees (e.g. to close the dialog they were in) */
   onYes?: () => void
   /** called after the lead actually changed (sale saved / lead closed) so the screen can refresh */
   onDone?: () => void
-  /** open this order of the customer instead of the latest one */
-  orderId?: number
 }
 interface Ctx {
   confirmSale: (customerId: number, opts?: FlowOpts) => void
   openOrder: (customerId: number, opts?: FlowOpts) => void
+  /** new direct sale in the side panel; `mobile` skips the number step */
+  openDirectSale: (opts?: FlowOpts & { mobile?: string }) => void
   closeLead: (customerId: number, opts?: FlowOpts) => void
 }
 const SaleFlowCtx = createContext<Ctx>(null as unknown as Ctx)
@@ -27,19 +28,21 @@ export const CLOSE_REASONS = ['Bought elsewhere', 'Price too high', 'Not interes
  * Status flows that need more than flipping a value:
  *  - Confirmed: "was the sale successful?" then the order form in a right-hand side panel (no page change)
  *  - Closed: a reason is required and is written to the lead's activity timeline
+ *  - Direct sale: a mobile number dialog, then the order form in the same kind of side panel
  */
 export function SaleFlowProvider({ children }: { children: ReactNode }) {
   const { confirm, notify } = useFeedback()
   const [orderFor, setOrderFor] = useState<number | null>(null)
-  const [orderId, setOrderId] = useState<number | undefined>()
   const [closeFor, setCloseFor] = useState<number | null>(null)
   const [reason, setReason] = useState('')
   const [detail, setDetail] = useState('')
   const [saving, setSaving] = useState(false)
   const opts = useRef<FlowOpts>({})
   const dirty = useRef(false)
+  const [direct, setDirect] = useState<{ mobile?: string } | null>(null)
+  const unsaved = useRef(false) // a direct sale has been started and not saved
 
-  const openOrder = useCallback((id: number, o: FlowOpts = {}) => { opts.current = o; dirty.current = false; setOrderId(o.orderId); setOrderFor(id) }, [])
+  const openOrder = useCallback((id: number, o: FlowOpts = {}) => { opts.current = o; dirty.current = false; setOrderFor(id) }, [])
 
   const confirmSale = useCallback(async (id: number, o: FlowOpts = {}) => {
     const ok = await confirm(
@@ -57,6 +60,17 @@ export function SaleFlowProvider({ children }: { children: ReactNode }) {
 
   const closeOrder = () => {
     setOrderFor(null)
+    if (dirty.current) opts.current.onDone?.()
+  }
+
+  const openDirectSale = useCallback((o: FlowOpts & { mobile?: string } = {}) => {
+    opts.current = o; dirty.current = false; unsaved.current = false; setDirect({ mobile: o.mobile })
+  }, [])
+  const setUnsaved = useCallback((value: boolean) => { unsaved.current = value }, [])
+
+  const closeDirectSale = async () => {
+    if (unsaved.current && !(await confirm('Discard this sale?', 'The order has not been saved yet.', 'Discard', true))) return
+    setDirect(null)
     if (dirty.current) opts.current.onDone?.()
   }
 
@@ -79,17 +93,23 @@ export function SaleFlowProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <SaleFlowCtx.Provider value={{ confirmSale, openOrder, closeLead }}>
+    <SaleFlowCtx.Provider value={{ confirmSale, openOrder, openDirectSale, closeLead }}>
       {children}
+
+      {/* Direct sale: mobile number dialog, then the order form in a side panel */}
+      {direct !== null && (
+        <DirectSaleForm initialMobile={direct.mobile} onUnsaved={setUnsaved}
+          onSaved={() => { dirty.current = true }} onClose={closeDirectSale} />
+      )}
 
       {/* Order confirmation in a side panel */}
       <Drawer anchor="right" open={orderFor !== null} onClose={closeOrder} slotProps={{ paper: { sx: { width: { xs: '100%', sm: 720, md: 860 } } } }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', px: 2.5, py: 1.5, borderBottom: 1, borderColor: 'divider', position: 'sticky', top: 0, bgcolor: 'background.paper', zIndex: 1 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', px: 2.5, py: 1.5, borderBottom: 1, borderColor: 'divider', position: 'sticky', top: 0, flexShrink: 0, bgcolor: 'background.paper', zIndex: 10 }}>
           <Typography variant="h6" sx={{ fontWeight: 700, flex: 1 }}>Order confirmation</Typography>
           <IconButton onClick={closeOrder} aria-label="Close"><CloseIcon /></IconButton>
         </Box>
         {orderFor !== null && (
-          <OrderForm key={`${orderFor}-${orderId ?? 'latest'}`} customerId={orderFor} orderId={orderId} embedded
+          <OrderForm key={orderFor} customerId={orderFor} embedded
             onSaved={() => { dirty.current = true }}
             onCancel={closeOrder}
             onDone={closeOrder} />

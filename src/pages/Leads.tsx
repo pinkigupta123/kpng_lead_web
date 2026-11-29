@@ -18,6 +18,7 @@ import api from '../api/client'
 import { useAuth } from '../store/auth'
 import { STATUSES, statusLabel, type Customer, type User } from '../types'
 import StatusChip from '../components/StatusChip'
+import { useSaleFlow } from '../components/SaleFlow'
 import PageHeader from '../components/PageHeader'
 import LeadForm from './LeadForm'
 import ShareLeadDialog, { type ShareLead } from '../components/ShareLeadDialog'
@@ -48,6 +49,7 @@ export default function Leads() {
   const [panel, setPanel] = useState(false)
   const [editId, setEditId] = useState<number | null>(null)
   const [reload, setReload] = useState(0)
+  const { openDirectSale } = useSaleFlow()
   const [share, setShare] = useState<{ lead: ShareLead; created: boolean } | null>(null)
   const [wa, setWa] = useState<Customer | null>(null)
 
@@ -179,7 +181,7 @@ export default function Leads() {
         </TextField>
                   {admin && <Button variant="outlined" startIcon={exporting ? <CircularProgress size={16} /> : <DownloadIcon />} onClick={exportCsv} disabled={exporting} sx={{ minWidth: 112, whiteSpace: 'nowrap' }}>Export</Button>}
                   {canBulk && <Button variant="outlined" startIcon={<GroupAddIcon />} onClick={() => setBulkOpen(true)}>Add multiple</Button>}
-                  <Button variant="outlined" onClick={() => nav('/direct-sale')} sx={{ whiteSpace: 'nowrap' }}>Direct sale</Button>
+                  <Button variant="outlined" onClick={() => openDirectSale({ onDone: () => { setPage(0); setReload((n) => n + 1) } })} sx={{ whiteSpace: 'nowrap' }}>Direct sale</Button>
                   <Button variant="contained" startIcon={<AddIcon />} onClick={() => { setEditId(null); setPanel(true) }}>Add lead</Button>
         </Box>
       </Box>

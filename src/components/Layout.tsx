@@ -6,6 +6,7 @@ import {
 import SpaceDashboardOutlinedIcon from '@mui/icons-material/SpaceDashboardOutlined'
 import PeopleAltOutlinedIcon from '@mui/icons-material/PeopleAltOutlined'
 import PointOfSaleOutlinedIcon from '@mui/icons-material/PointOfSaleOutlined'
+import ContactsOutlinedIcon from '@mui/icons-material/ContactsOutlined'
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined'
 import StorefrontOutlinedIcon from '@mui/icons-material/StorefrontOutlined'
 import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined'
@@ -31,7 +32,8 @@ type Item = { to: string; label: string; icon: React.ReactNode }
 // Where the user is: shown at the top of every screen (so pages don't repeat their own big heading).
 const SCREENS: { path: string; title: string; hint: string }[] = [
   { path: '/leads/new', title: 'New lead', hint: 'Capture a new enquiry' },
-  { path: '/direct-sale', title: 'Direct sale', hint: 'Take an order without creating a lead first' },
+  { path: '/direct-sale', title: 'Direct sales', hint: 'Orders taken without a lead' },
+  { path: '/customers', title: 'Customers', hint: 'Everyone added through leads and direct sales' },
   { path: '/staff', title: 'Staff', hint: 'Sales executives, their branches and permissions' },
   { path: '/organization', title: 'Companies & Branches', hint: 'Shared with KPNG Technology — add or edit locations' },
   { path: '/options', title: 'Dropdowns', hint: 'Manage lead sources, designations, payment providers and offers' },
@@ -64,6 +66,7 @@ export default function Layout() {
       { to: '/', label: 'Dashboard', icon: <SpaceDashboardOutlinedIcon /> },
       { to: '/leads', label: 'Leads', icon: <PeopleAltOutlinedIcon /> },
       { to: '/direct-sale', label: 'Direct sale', icon: <PointOfSaleOutlinedIcon /> },
+      { to: '/customers', label: 'Customers', icon: <ContactsOutlinedIcon /> },
     ] },
     ...(admin ? [{ label: 'Admin', items: [
       { to: '/staff', label: 'Staff', icon: <BadgeOutlinedIcon /> },

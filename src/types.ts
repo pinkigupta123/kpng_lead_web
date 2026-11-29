@@ -75,6 +75,11 @@ export interface Customer {
   status: CustomerStatus
   /** record created by a direct sale: a customer, but never a lead */
   is_direct?: boolean
+  /** order figures, sent with customer lists */
+  orders_count?: number
+  orders_total?: number
+  direct_orders_count?: number
+  first_order_type?: 'lead' | 'direct' | null
   followup_date: string | null
   notes: string | null
   created_at: string

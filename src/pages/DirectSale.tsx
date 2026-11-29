@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Box, Button, Card, Stack, TextField, Typography } from '@mui/material'
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Drawer, IconButton, TextField, Typography } from '@mui/material'
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import CloseIcon from '@mui/icons-material/Close'
 import api, { errMsg } from '../api/client'
-import { useAuth } from '../store/auth'
 import { statusLabel, type CustomerStatus } from '../types'
 import { OrderForm } from './OrderConfirmation'
 
@@ -32,14 +31,20 @@ function describe(m: Match | null): { severity: 'info' | 'success' | 'warning'; 
   return { severity: 'warning', text: `${m.name} is an open lead (${statusLabel(m.status)}). Saving marks it as Confirmed and keeps its history.${owner}` }
 }
 
-/** Direct sale: mobile number first (so nobody is entered twice), then the order form. */
-export default function DirectSale() {
-  const nav = useNavigate()
-  const admin = useAuth((s) => s.user)?.role === 'super_admin'
-  const [params] = useSearchParams()
-  const [mobile, setMobile] = useState(params.get('mobile') || '')
+/**
+ * New direct sale: a dialog asks for the mobile number (so nobody is entered twice), then the order form opens
+ * in the right-hand side panel.
+ */
+export default function DirectSaleForm({ initialMobile = '', onUnsaved, onSaved, onClose }: {
+  initialMobile?: string
+  /** true while an order form is open and not yet saved, so closing can ask first */
+  onUnsaved: (unsaved: boolean) => void
+  onSaved: () => void
+  onClose: () => void
+}) {
+  const [mobile, setMobile] = useState(initialMobile)
   const [found, setFound] = useState<{ match: Match | null } | null>(null)
-  const [savedFor, setSavedFor] = useState<number | null>(null)
+  const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -49,61 +54,66 @@ export default function DirectSale() {
     try {
       const r = await api.get('/lead/direct-sale/lookup', { params: { mobile: number } })
       setFound({ match: r.data.match })
+      onUnsaved(true)
     } catch (e) {
       setError(errMsg(e, 'Could not check this number. Please try again.'))
     } finally {
       setBusy(false)
     }
-  }, [])
+  }, [onUnsaved])
 
-  // arriving from a customer's page: the number is already known
+  // opened from a customer's page: the number is already known
   const started = useRef(false)
   useEffect(() => {
-    const given = params.get('mobile')
-    if (given && !started.current) { started.current = true; lookup(given) }
-  }, [params, lookup])
-
-  const done = () => {
-    // an executive cannot open another executive's customer, so they go back to the dashboard
-    const canOpen = savedFor && (admin || !found?.match || found.match.mine)
-    nav(canOpen ? `/leads/${savedFor}` : '/')
-  }
+    if (initialMobile && !started.current) { started.current = true; lookup(initialMobile) }
+  }, [initialMobile, lookup])
 
   if (!found) {
     return (
-      <Card sx={{ maxWidth: 520, mx: 'auto', p: 3 }}>
-        <Typography variant="h6" sx={{ fontWeight: 700 }}>Customer mobile number</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>We check whether this customer is already with us.</Typography>
-        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      <Dialog open onClose={onClose} fullWidth maxWidth="xs">
         <Box component="form" onSubmit={(e) => { e.preventDefault(); lookup(mobile) }}>
-          <Stack spacing={2}>
-            <TextField autoFocus label="Mobile *" value={mobile} onChange={(e) => setMobile(e.target.value.replace(/[^0-9]/g, ''))}
+          <DialogTitle sx={{ pb: 0.5 }}>
+            New direct sale
+            <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 400 }}>
+              Enter the mobile number to check whether this customer is already with us.
+            </Typography>
+          </DialogTitle>
+          <DialogContent sx={{ pt: '16px !important' }}>
+            {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+            <TextField autoFocus fullWidth label="Customer mobile *" value={mobile} onChange={(e) => setMobile(e.target.value.replace(/[^0-9]/g, ''))}
               slotProps={{ htmlInput: { maxLength: 10, inputMode: 'numeric' } }} />
+          </DialogContent>
+          <DialogActions sx={{ px: 3, pb: 2 }}>
+            <Button onClick={onClose}>Cancel</Button>
             <Button type="submit" variant="contained" endIcon={<ArrowForwardIcon />} disabled={busy || mobile.length !== 10}>
               {busy ? 'Checking…' : 'Continue'}
             </Button>
-          </Stack>
+          </DialogActions>
         </Box>
-      </Card>
+      </Dialog>
     )
   }
 
   const m = found.match
   const note = describe(m)
   return (
-    <Box sx={{ maxWidth: 900, mx: 'auto' }}>
-      {!savedFor && (
-        <Alert severity={note.severity} sx={{ mb: 2, alignItems: 'center' }}
-          action={<Button color="inherit" size="small" onClick={() => { setFound(null); setError('') }}>Change number</Button>}>
+    <Drawer anchor="right" open onClose={onClose} slotProps={{ paper: { sx: { width: { xs: '100%', sm: 720, md: 860 } } } }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', px: 2.5, py: 1.5, borderBottom: 1, borderColor: 'divider', position: 'sticky', top: 0, flexShrink: 0, bgcolor: 'background.paper', zIndex: 10 }}>
+        <Typography variant="h6" sx={{ fontWeight: 700, flex: 1 }}>New direct sale</Typography>
+        <IconButton onClick={onClose} aria-label="Close"><CloseIcon /></IconButton>
+      </Box>
+      {!saved && (
+        <Alert severity={note.severity} sx={{ mx: 2.5, mt: 2.5, flexShrink: 0, alignItems: 'center' }}
+          action={<Button color="inherit" size="small" onClick={() => { setFound(null); setError(''); onUnsaved(false) }}>Change number</Button>}>
           {note.text}
         </Alert>
       )}
-      <OrderForm
+      <OrderForm embedded
         direct={{ mobile, isNew: !m, name: m?.name || '', email: m?.email || '', address: m?.address || '' }}
-        onSaved={(order) => setSavedFor(order.customer_id)}
-        onCancel={() => nav(-1)}
-        onDone={done}
+        onSaved={() => { setSaved(true); onUnsaved(false); onSaved() }}
+        onCancel={onClose}
+        onDone={onClose}
       />
-    </Box>
+    </Drawer>
   )
 }

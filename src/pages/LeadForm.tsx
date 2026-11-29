@@ -99,7 +99,14 @@ export default function LeadForm({ embedded = false, leadId, onDone, onCancel }:
           else nav(`/leads/${dup?.id}`)
         } else {
           const created = r.data.customer?.data || r.data.customer || r.data.data || r.data
-          notify('Lead created')
+          if (r.data.reactivated && me?.role !== 'super_admin' && created?.executive_id !== me?.id) {
+            // the customer belongs to a colleague, so there is nothing here for this user to open
+            notify(`${created?.name} bought from us before. The enquiry is added to ${created?.executive?.name || 'their executive'}'s leads.`, 'info')
+            if (onDone) onDone()
+            else nav('/leads')
+            return
+          }
+          notify(r.data.reactivated ? `${created?.name} bought from us before. A lead is opened for this enquiry.` : 'Lead created')
           if (onDone) {
             onDone(created?.id, {
               lead: { id: created?.id, name: created?.name || data.name, mobile: created?.mobile || data.mobile, interested_product: data.interested_product },

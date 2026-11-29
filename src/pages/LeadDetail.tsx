@@ -41,7 +41,7 @@ export default function LeadDetail() {
   const { notify } = useFeedback()
   const confirmSale = useConfirmSale()
   const closeLead = useCloseLead()
-  const { openOrder } = useSaleFlow()
+  const { openOrder, openDirectSale } = useSaleFlow()
   const [orders, setOrders] = useState<LeadOrder[]>([])
   const [previewOrder, setPreviewOrder] = useState<LeadOrder | null>(null)
   const [c, setC] = useState<Customer | null>(null)
@@ -141,7 +141,7 @@ export default function LeadDetail() {
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5 }}>
                 <Typography variant="overline" color="primary" sx={{ fontWeight: 700 }}>Orders{orders.length ? ` (${orders.length})` : ''}</Typography>
                 {orders.length
-                  ? <Button size="small" variant="contained" onClick={() => nav(`/direct-sale?mobile=${c.mobile}`)}>New sale</Button>
+                  ? <Button size="small" variant="contained" onClick={() => openDirectSale({ mobile: c.mobile, onDone: load })}>New sale</Button>
                   : <Button size="small" variant="contained" onClick={() => openOrder(c.id, { onDone: load })}>Fill order form</Button>}
               </Box>
               {!orders.length && <Typography variant="body2" color="text.secondary">This sale is confirmed but has no order confirmation form yet.</Typography>}
@@ -156,7 +156,6 @@ export default function LeadDetail() {
                   </Box>
                   <Box sx={{ display: 'flex', gap: 1 }}>
                     <Button size="small" variant="outlined" startIcon={<ShareIcon />} onClick={() => setPreviewOrder(o)}>Preview and share</Button>
-                    <Button size="small" onClick={() => openOrder(c.id, { orderId: o.id, onDone: load })}>View / edit</Button>
                   </Box>
                 </Box>
               ))}
