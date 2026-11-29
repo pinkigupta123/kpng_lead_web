@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  Chip,
   Box, Button, Card, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Divider,
   MenuItem, TextField, Typography,
 } from '@mui/material'
 import Grid from '@mui/material/Grid'
 import EditIcon from '@mui/icons-material/Edit'
-import ShareIcon from '@mui/icons-material/Share'
 import WhatsAppIcon from '@mui/icons-material/WhatsApp'
 import EventIcon from '@mui/icons-material/Event'
 import EditNoteIcon from '@mui/icons-material/EditNote'
 import { useNavigate, useParams } from 'react-router-dom'
+import OrderLinks from '../components/OrderLinks'
 import api, { errMsg } from '../api/client'
 import { useFeedback } from '../components/Feedback'
 import StatusChip from '../components/StatusChip'
@@ -20,8 +21,7 @@ import { localDate } from '../dates'
 import ActivityFeed from '../components/ActivityFeed'
 import { useCloseLead, useConfirmSale } from '../hooks/useConfirmSale'
 import { useSaleFlow } from '../components/SaleFlow'
-import { METHOD_LABEL, money, type LeadOrder } from '../orderHtml'
-import OrderPreviewDialog from '../components/OrderPreviewDialog'
+import { type LeadOrder } from '../orderHtml'
 import { STATUSES, statusLabel, type Customer } from '../types'
 
 const tomorrow = () => localDate(1)
@@ -43,7 +43,6 @@ export default function LeadDetail() {
   const closeLead = useCloseLead()
   const { openOrder, openDirectSale } = useSaleFlow()
   const [orders, setOrders] = useState<LeadOrder[]>([])
-  const [previewOrder, setPreviewOrder] = useState<LeadOrder | null>(null)
   const [c, setC] = useState<Customer | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -122,6 +121,7 @@ export default function LeadDetail() {
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2, flexWrap: 'wrap', flexShrink: 0 }}>
         <Typography variant="h4" sx={{ fontWeight: 700 }}>{c.name}</Typography>
         <StatusChip status={c.status} />
+        {c.is_direct && <Chip size="small" variant="outlined" color="warning" label="Direct sale customer" />}
         <Box sx={{ flex: 1 }} />
         <TextField select size="small" label="Change status" value={c.status} onChange={(e) => changeStatus(e.target.value)} sx={{ width: 160 }}>
           {STATUSES.map((s) => <MenuItem key={s} value={s}>{statusLabel(s)}</MenuItem>)}
@@ -135,31 +135,13 @@ export default function LeadDetail() {
       </Box>
 
       <Grid container spacing={2} sx={{ flexWrap: { lg: 'nowrap' }, flex: 1, minHeight: 0 }}>
-        <Grid size={{ xs: 12, lg: 7 }} sx={{ minHeight: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <Grid size={{ xs: 12, lg: 7 }} sx={{ minHeight: 0, display: 'flex', flexDirection: 'column', gap: 2, overflow: { lg: 'auto' } }}>
           {(c.status === 'purchased' || orders.length > 0) && (
-            <Card sx={{ p: 2.5, flexShrink: 0 }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5 }}>
-                <Typography variant="overline" color="primary" sx={{ fontWeight: 700 }}>Orders{orders.length ? ` (${orders.length})` : ''}</Typography>
-                {orders.length
-                  ? <Button size="small" variant="contained" onClick={() => openDirectSale({ mobile: c.mobile, onDone: load })}>New sale</Button>
-                  : <Button size="small" variant="contained" onClick={() => openOrder(c.id, { onDone: load })}>Fill order form</Button>}
-              </Box>
-              {!orders.length && <Typography variant="body2" color="text.secondary">This sale is confirmed but has no order confirmation form yet.</Typography>}
-              {orders.map((o) => (
-                <Box key={o.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, py: 1, borderTop: 1, borderColor: 'divider', mt: 1 }}>
-                  <Box>
-                    <Typography sx={{ fontWeight: 800 }}>{o.order_no} · {money(o.total)}</Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      {[String(o.order_date).slice(0, 10), o.sale_type === 'direct' ? 'Direct sale' : 'From lead',
-                        o.payments.map((p) => `${METHOD_LABEL[p.method]}${p.provider ? ` (${p.provider})` : ''}`).join(', ')].join(' · ')}
-                    </Typography>
-                  </Box>
-                  <Box sx={{ display: 'flex', gap: 1 }}>
-                    <Button size="small" variant="outlined" startIcon={<ShareIcon />} onClick={() => setPreviewOrder(o)}>Preview and share</Button>
-                  </Box>
-                </Box>
-              ))}
-            </Card>
+            <OrderLinks title={`Orders (${orders.length})`} orders={orders}
+              empty="This sale is confirmed but has no order confirmation form yet."
+              action={orders.length
+                ? <Button size="small" variant="contained" onClick={() => openDirectSale({ mobile: c.mobile, onDone: load })}>New sale</Button>
+                : <Button size="small" variant="contained" onClick={() => openOrder(c.id, { onDone: load })}>Fill order form</Button>} />
           )}
           <Card sx={{ p: 3.5, flexShrink: 0 }}>
             <Grid container columnSpacing={3} rowSpacing={3}>
@@ -178,7 +160,7 @@ export default function LeadDetail() {
           </Card>
 
           {/* Follow-up history: scheduled vs actually done */}
-          <Card sx={{ p: 2.5, flex: { lg: '1 1 auto' }, minHeight: 0, overflow: 'auto' }}>
+          <Card sx={{ p: 2.5, flex: { lg: '1 0 auto' } }}>
             <Typography variant="h6" sx={{ fontWeight: 600 }} gutterBottom>Follow-ups</Typography>
             <Box>
             {!c.followups && c.followup_date && (
@@ -272,7 +254,6 @@ export default function LeadDetail() {
       </Dialog>
 
       <CompleteFollowupDialog target={completeT} onClose={() => setCompleteT(null)} onDone={load} />
-      <OrderPreviewDialog order={previewOrder} onClose={() => setPreviewOrder(null)} />
       <WhatsAppDialog lead={waOpen ? c : null} onClose={() => setWaOpen(false)} onSent={load} />
     </Box>
   )

@@ -5,6 +5,8 @@ import {
 } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
 import SearchIcon from '@mui/icons-material/Search'
+import VisibilityIcon from '@mui/icons-material/Visibility'
+import { useNavigate } from 'react-router-dom'
 import ShareIcon from '@mui/icons-material/Share'
 import api, { errMsg } from '../api/client'
 import OrderPreviewDialog from '../components/OrderPreviewDialog'
@@ -13,7 +15,7 @@ import { METHOD_LABEL, money, type LeadOrder } from '../orderHtml'
 import { useAuth } from '../store/auth'
 import { localDate } from '../dates'
 
-type Row = LeadOrder & { executive: string | null; sold_by: string | null }
+type Row = LeadOrder & { executive: string | null; sold_by: string | null; can_view: boolean }
 
 const prettyDate = (d: string) =>
   new Date(`${String(d).slice(0, 10)}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -33,6 +35,7 @@ const periodStart = (p: Period) => {
 /** Every direct sale, newest first, with the button that starts a new one. */
 export default function DirectSales() {
   const admin = useAuth((s) => s.user)?.role === 'super_admin'
+  const nav = useNavigate()
   const { openDirectSale } = useSaleFlow()
   const [period, setPeriod] = useState<Period>('all')
   const [amount, setAmount] = useState(0)
@@ -133,6 +136,13 @@ export default function DirectSales() {
                   {admin && <TableCell>{o.sold_by || '—'}</TableCell>}
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
                     <Tooltip title="Preview and share"><IconButton size="small" onClick={() => setPreview(o)}><ShareIcon fontSize="small" /></IconButton></Tooltip>
+                    <Tooltip title={o.can_view ? 'View order' : `Customer of ${o.executive || 'another executive'}`}>
+                      <span>
+                        <IconButton size="small" aria-label="View order" disabled={!o.can_view} onClick={() => nav(`/leads/${o.customer_id}/orders/${o.id}`)}>
+                          <VisibilityIcon fontSize="small" />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
                   </TableCell>
                 </TableRow>
               ))}

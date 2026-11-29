@@ -1,30 +1,58 @@
 import { useEffect, useState } from 'react'
 import {
-  Alert, Box, Button, Chip, IconButton, InputAdornment, LinearProgress, MenuItem, Paper, Table, TableBody, TableCell,
+  Alert, Box, Button, Chip, IconButton, InputAdornment, LinearProgress, Link, MenuItem, Paper, Table, TableBody, TableCell,
   TableContainer, TableHead, TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
 import CallIcon from '@mui/icons-material/Call'
 import SearchIcon from '@mui/icons-material/Search'
 import VisibilityIcon from '@mui/icons-material/Visibility'
 import WhatsAppIcon from '@mui/icons-material/WhatsApp'
-import { useNavigate } from 'react-router-dom'
 import api, { errMsg } from '../api/client'
 import StatusChip from '../components/StatusChip'
+import OrderShareButton from '../components/OrderShareButton'
+import CustomerViewDrawer from '../components/CustomerViewDrawer'
 import WhatsAppDialog from '../components/WhatsAppDialog'
 import { money } from '../orderHtml'
 import { useAuth } from '../store/auth'
-import type { Customer, User } from '../types'
+import { cameFromDirect, type Customer, type User } from '../types'
 
 type CustomerType = 'all' | 'lead' | 'direct'
 const TYPES: { value: CustomerType; label: string }[] = [
   { value: 'all', label: 'All customers' }, { value: 'lead', label: 'From leads' }, { value: 'direct', label: 'Direct sale' },
 ]
 
-/** What the customer is now, and how they got here. */
-function typeOf(c: Customer): { label: string; color: 'warning' | 'primary'; history: string } {
-  if (c.is_direct) return { label: 'Direct sale', color: 'warning', history: '' }
-  if (c.first_order_type === 'direct') return { label: 'Lead', color: 'primary', history: 'First bought by direct sale, then enquired' }
-  return { label: 'Lead', color: 'primary', history: c.direct_orders_count ? 'Also bought by direct sale' : '' }
+/**
+ * How the customer came, in order: where they started first, then what followed.
+ * e.g. "Direct sale -> Lead" bought directly and enquired later; "Lead -> Direct sale" the other way round.
+ */
+function Journey({ customer: c }: { customer: Customer }) {
+  const direct = { label: 'Direct sale', color: 'warning' as const }
+  const lead = { label: 'Lead', color: 'primary' as const }
+  const steps = cameFromDirect(c)
+    ? (c.is_direct ? [direct] : [direct, lead])
+    : (c.direct_orders_count ? [lead, direct] : [lead])
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+      {steps.map((step, i) => (
+        <Box key={step.label} sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+          {i > 0 && <ArrowForwardIcon sx={{ fontSize: 16, color: 'text.disabled' }} />}
+          <Chip size="small" variant="outlined" color={step.color} label={step.label} />
+        </Box>
+      ))}
+    </Box>
+  )
+}
+
+/** Total value and number of orders; the details of each order are in the View panel. */
+function OrderTotals({ customer: c, onOpen }: { customer: Customer; onOpen: () => void }) {
+  const count = c.orders_count || 0
+  return (
+    <Box sx={{ display: 'inline-block', textAlign: 'right' }}>
+      <Typography variant="body2" sx={{ fontWeight: 800 }}>{money(c.orders_total)}</Typography>
+      <Link component="button" variant="caption" underline="hover" onClick={onOpen}>{count} order{count === 1 ? '' : 's'}</Link>
+    </Box>
+  )
 }
 
 /**
@@ -32,7 +60,6 @@ function typeOf(c: Customer): { label: string; color: 'warning' | 'primary'; his
  * The server limits a sales executive to their own customers; a super admin can pick an executive.
  */
 export default function Customers() {
-  const nav = useNavigate()
   const admin = useAuth((s) => s.user)?.role === 'super_admin'
   const [search, setSearch] = useState('')
   const [debounced, setDebounced] = useState('')
@@ -47,6 +74,7 @@ export default function Customers() {
   const [error, setError] = useState('')
   const [reload, setReload] = useState(0)
   const [message, setMessage] = useState<Customer | null>(null)
+  const [viewing, setViewing] = useState<Customer | null>(null)
 
   useEffect(() => {
     const t = setTimeout(() => { setDebounced(search.trim()); setPage(0) }, 350)
@@ -109,7 +137,7 @@ export default function Customers() {
           <Table stickyHeader>
             <TableHead>
               <TableRow>
-                <TableCell>Customer</TableCell><TableCell>Type</TableCell><TableCell>Status</TableCell>
+                <TableCell>Customer</TableCell><TableCell>Came through</TableCell><TableCell>Lead status</TableCell>
                 <TableCell align="right">Orders</TableCell><TableCell>Added on</TableCell>
                 {admin && <TableCell>Executive</TableCell>}
                 <TableCell align="right">Contact</TableCell>
@@ -117,30 +145,26 @@ export default function Customers() {
             </TableHead>
             <TableBody>
               {rows.map((c) => (
-                <TableRow key={c.id} hover sx={{ cursor: 'pointer' }} onClick={() => nav(`/leads/${c.id}`)}>
+                <TableRow key={c.id} hover sx={{ cursor: 'pointer' }} onClick={() => setViewing(c)}>
                   <TableCell>
                     <Typography variant="body2" sx={{ fontWeight: 700 }}>{c.name}</Typography>
                     <Typography variant="caption" color="text.secondary">{c.mobile}</Typography>
                   </TableCell>
+                  <TableCell><Journey customer={c} /></TableCell>
                   <TableCell>
-                    <Chip size="small" variant="outlined" label={typeOf(c).label} color={typeOf(c).color} />
-                    {typeOf(c).history && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{typeOf(c).history}</Typography>}
+                    {/* someone who only bought directly has no enquiry to follow */}
+                    {c.is_direct ? <Typography variant="body2" color="text.secondary">No enquiry</Typography> : <StatusChip status={c.status} />}
                   </TableCell>
-                  <TableCell><StatusChip status={c.status} /></TableCell>
-                  <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-                    {c.orders_count ? (
-                      <>
-                        <Typography variant="body2" sx={{ fontWeight: 700 }}>{money(c.orders_total)}</Typography>
-                        <Typography variant="caption" color="text.secondary">{c.orders_count} order{c.orders_count === 1 ? '' : 's'}</Typography>
-                      </>
-                    ) : '—'}
+                  <TableCell align="right" sx={{ whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
+                    {c.orders_count ? <OrderTotals customer={c} onOpen={() => setViewing(c)} /> : '—'}
                   </TableCell>
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>{new Date(c.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</TableCell>
                   {admin && <TableCell>{c.executive?.name || '—'}</TableCell>}
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
                     <Tooltip title="Send WhatsApp message"><IconButton size="small" color="success" onClick={() => setMessage(c)}><WhatsAppIcon fontSize="small" /></IconButton></Tooltip>
+                    <OrderShareButton customerId={c.id} count={c.orders_count} />
                     <Tooltip title="Call"><IconButton size="small" href={`tel:${c.mobile}`}><CallIcon fontSize="small" /></IconButton></Tooltip>
-                    <Tooltip title="View details"><IconButton size="small" onClick={() => nav(`/leads/${c.id}`)}><VisibilityIcon fontSize="small" /></IconButton></Tooltip>
+                    <Tooltip title="View"><IconButton size="small" aria-label="View customer" onClick={() => setViewing(c)}><VisibilityIcon fontSize="small" /></IconButton></Tooltip>
                   </TableCell>
                 </TableRow>
               ))}
@@ -160,6 +184,7 @@ export default function Customers() {
       </Paper>
 
       <WhatsAppDialog lead={message} onClose={() => setMessage(null)} />
+      <CustomerViewDrawer customer={viewing} onClose={() => setViewing(null)} />
     </Box>
   )
 }

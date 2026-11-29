@@ -9,14 +9,15 @@ import GroupAddIcon from '@mui/icons-material/GroupAdd'
 import DownloadIcon from '@mui/icons-material/Download'
 import CloseIcon from '@mui/icons-material/Close'
 import SearchIcon from '@mui/icons-material/Search'
-import ShareIcon from '@mui/icons-material/Share'
+import WhatsAppIcon from '@mui/icons-material/WhatsApp'
+import OrderShareButton from '../components/OrderShareButton'
 import EditIcon from '@mui/icons-material/Edit'
 import VisibilityIcon from '@mui/icons-material/Visibility'
 import { useNavigate } from 'react-router-dom'
 import { useFeedback } from '../components/Feedback'
 import api from '../api/client'
 import { useAuth } from '../store/auth'
-import { STATUSES, statusLabel, type Customer, type User } from '../types'
+import { cameFromDirect, STATUSES, statusLabel, type Customer, type User } from '../types'
 import StatusChip from '../components/StatusChip'
 import { useSaleFlow } from '../components/SaleFlow'
 import PageHeader from '../components/PageHeader'
@@ -200,7 +201,7 @@ export default function Leads() {
             <TableBody>
               {rows.map((c) => (
                 <TableRow key={c.id} hover sx={{ cursor: 'pointer' }} onClick={() => nav(`/leads/${c.id}`)}>
-                  <TableCell sx={{ fontWeight: 600 }}>{c.name}{c.is_direct && <Chip size="small" variant="outlined" label="Direct sale" sx={{ ml: 1 }} />}</TableCell>
+                  <TableCell sx={{ fontWeight: 600 }}>{c.name}{cameFromDirect(c) && <Chip size="small" variant="outlined" label="Direct sale" sx={{ ml: 1 }} />}</TableCell>
                   <TableCell>{c.mobile}</TableCell>
                   <TableCell>{[c.company, c.city].filter(Boolean).join(' · ') || '—'}</TableCell>
                   <TableCell>{c.interested_product || '—'}</TableCell>
@@ -208,7 +209,8 @@ export default function Leads() {
                   <TableCell>{c.followup_date ? String(c.followup_date).slice(0, 10) : '—'}</TableCell>
                   {admin && <TableCell>{c.executive?.name || '—'}</TableCell>}
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
-                    <Tooltip title="Share"><IconButton size="small" onClick={() => setWa(c)}><ShareIcon fontSize="small" /></IconButton></Tooltip>
+                    <Tooltip title="Send WhatsApp message"><IconButton size="small" color="success" onClick={() => setWa(c)}><WhatsAppIcon fontSize="small" /></IconButton></Tooltip>
+                    <OrderShareButton customerId={c.id} count={c.orders_count} />
                     <Tooltip title="View"><IconButton size="small" onClick={() => nav(`/leads/${c.id}`)}><VisibilityIcon fontSize="small" /></IconButton></Tooltip>
                     <Tooltip title="Edit"><IconButton size="small" onClick={() => { setEditId(c.id); setPanel(true) }}><EditIcon fontSize="small" /></IconButton></Tooltip>
                   </TableCell>

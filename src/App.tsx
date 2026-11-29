@@ -10,6 +10,7 @@ import LeadForm from './pages/LeadForm'
 import Organization from './pages/Organization'
 import OrderConfirmation from './pages/OrderConfirmation'
 import DirectSales from './pages/DirectSales'
+import OrderDetail from './pages/OrderDetail'
 import Customers from './pages/Customers'
 import Staff from './pages/Staff'
 import ManageOptions from './pages/ManageOptions'
@@ -46,6 +47,7 @@ export default function App() {
         <Route path="leads/:id" element={<LeadDetail />} />
         <Route path="leads/:id/edit" element={<LeadForm />} />
         <Route path="leads/:id/order" element={<OrderConfirmation />} />
+        <Route path="leads/:id/orders/:orderId" element={<OrderDetail />} />
         <Route path="direct-sale" element={<DirectSales />} />
         <Route path="customers" element={<Customers />} />
         {admin && <Route path="staff" element={<Staff />} />}

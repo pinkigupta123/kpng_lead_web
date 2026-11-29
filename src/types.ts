@@ -79,6 +79,7 @@ export interface Customer {
   orders_count?: number
   orders_total?: number
   direct_orders_count?: number
+  direct_orders_total?: number
   first_order_type?: 'lead' | 'direct' | null
   followup_date: string | null
   notes: string | null
@@ -88,6 +89,9 @@ export interface Customer {
   timelines?: CustomerTimeline[]
   followups?: Followup[]
 }
+
+/** How the customer first came: a direct sale (even if they enquired later), or a lead. */
+export const cameFromDirect = (c: Customer) => !!c.is_direct || c.first_order_type === 'direct'
 
 export interface DashboardStats {
   total_customers: number

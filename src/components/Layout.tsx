@@ -44,6 +44,7 @@ const SCREENS: { path: string; title: string; hint: string }[] = [
 ]
 
 function screenOf(pathname: string) {
+  if (/^\/leads\/\d+\/orders\/\d+/.test(pathname)) return { title: 'Order details', hint: 'This order, its history and related orders' }
   if (/^\/leads\/\d+\/order/.test(pathname)) return { title: 'Order confirmation', hint: 'Confirm the sale and record the payment' }
   if (/^\/leads\/\d+\/edit/.test(pathname)) return { title: 'Edit lead', hint: 'Update the enquiry details' }
   if (/^\/leads\/\d+/.test(pathname)) return { title: 'Lead details', hint: 'Follow-ups, activity and order' }
