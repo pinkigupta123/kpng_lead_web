@@ -37,10 +37,11 @@ export default function Login() {
         <form onSubmit={handleSubmit(onSubmit)}>
           <TextField
             fullWidth
-            label="Mobile number"
+            label="Login ID or mobile number"
+            placeholder="e.g. azeem"
             margin="normal"
             autoFocus
-            {...register('mobile', { required: 'Mobile number is required' })}
+            {...register('mobile', { required: 'Login ID or mobile number is required', setValueAs: (v: string) => v.trim() })}
             error={!!errors.mobile}
             helperText={errors.mobile?.message}
           />

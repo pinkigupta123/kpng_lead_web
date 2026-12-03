@@ -10,6 +10,7 @@ import BlockIcon from '@mui/icons-material/Block'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import api, { errMsg } from '../api/client'
 import { useFeedback } from '../components/Feedback'
+import { useAuth } from '../store/auth'
 
 interface Company {
   id: number; name: string; code: string; address: string; city: string; state: string; pincode: string; phone: string
@@ -29,6 +30,7 @@ function Status({ active }: { active: boolean }) {
 
 export default function Organization() {
   const { notify, confirm } = useFeedback()
+  const companyAdmin = useAuth((s) => !!s.user?.company_id)
   const [tab, setTab] = useState(0)
   const [companies, setCompanies] = useState<Company[]>([])
   const [branches, setBranches] = useState<Branch[]>([])
@@ -111,7 +113,7 @@ export default function Organization() {
           slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }} />
         {tab === 1
           ? <Button variant="contained" startIcon={<AddIcon />} onClick={() => { if (!companies.some((c) => c.is_active)) { notify('Create a company first — a branch belongs to a company.', 'info'); setTab(0); return } setErrors({}); setBForm({ id: null, v: { ...blankBranch, company_id: companies.find((c) => c.is_active)?.id ?? '' } }) }}>Add branch</Button>
-          : <Button variant="contained" startIcon={<AddIcon />} onClick={() => { setErrors({}); setCForm({ id: null, v: { ...blankCompany } }) }}>Add company</Button>}
+          : !companyAdmin && <Button variant="contained" startIcon={<AddIcon />} onClick={() => { setErrors({}); setCForm({ id: null, v: { ...blankCompany } }) }}>Add company</Button>}
       </Box>
 
       <Paper sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>

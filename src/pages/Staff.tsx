@@ -21,22 +21,22 @@ import StaffForm from './StaffForm'
 import { useAuth } from '../store/auth'
 import type { User } from '../types'
 
-export interface Creds { name?: string; employeeId: string; username: string; password: string }
+// employeeId is the login ID (same in both apps); mobile is only where the WhatsApp message goes
+export interface Creds { name?: string; employeeId: string; mobile: string; password: string }
 
 export function credsMessage(c: Creds) {
-  return `Hello ${c.name ?? ''},\n\nYour Customer Lead Manager account has been created.\n\nUsername:\n${c.username}\n\nTemporary Password:\n${c.password}\n\nPlease login and change your password.\n\nThank you.`
+  return `Hello ${c.name ?? ''},\n\nYour Customer Lead Manager account has been created.\n\nLogin ID:\n${c.employeeId}\n\nTemporary Password:\n${c.password}\n\nPlease login and change your password.\n\nThank you.`
 }
 
 export function CredsDialog({ creds, onClose }: { creds: Creds | null; onClose: () => void }) {
   if (!creds) return null
-  const digits = creds.username.replace(/\D/g, '')
+  const digits = (creds.mobile || '').replace(/\D/g, '')
   const wa = `https://wa.me/${digits.length === 10 ? '91' + digits : digits}?text=${encodeURIComponent(credsMessage(creds))}`
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="xs">
       <DialogTitle>Login credentials</DialogTitle>
       <DialogContent>
-        <Typography>Employee ID: <b>{creds.employeeId}</b></Typography>
-        <Typography>Username: <b>{creds.username}</b></Typography>
+        <Typography>Login ID: <b>{creds.employeeId}</b></Typography>
         <Typography>Temporary password: <b>{creds.password}</b></Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Share these with the executive. They must change the password on first login.</Typography>
       </DialogContent>
@@ -48,7 +48,7 @@ export function CredsDialog({ creds, onClose }: { creds: Creds | null; onClose: 
         >
           Share
         </Button>
-        <Button color="success" startIcon={<WhatsAppIcon />} href={wa} target="_blank" rel="noopener">WhatsApp</Button>
+        {digits && <Button color="success" startIcon={<WhatsAppIcon />} href={wa} target="_blank" rel="noopener">WhatsApp</Button>}
         <Button variant="contained" onClick={onClose}>Done</Button>
       </DialogActions>
     </Dialog>
@@ -109,7 +109,7 @@ export default function Staff() {
   }
 
   const shareCreds = (x: User) =>
-    setCreds({ name: x.name, employeeId: x.employee_id, username: x.mobile, password: x.temp_password || '' })
+    setCreds({ name: x.name, employeeId: x.employee_id, mobile: x.mobile, password: x.temp_password || '' })
 
   // Super admin only (this page is admin-only and so is the staff API). Temporary passwords are NOT exported.
   const isAdmin = useAuth((st) => st.user?.role === 'super_admin')
@@ -134,7 +134,7 @@ export default function Staff() {
     if (!(await confirm('Reset password', `Reset password for ${x.name}?`, 'Reset'))) return
     try {
       const r = await api.post('/lead/executives/reset-password', { id: x.id })
-      setCreds({ name: x.name, employeeId: r.data.employee_id, username: r.data.username, password: r.data.password })
+      setCreds({ name: x.name, employeeId: r.data.employee_id, mobile: r.data.mobile || x.mobile, password: r.data.password })
       load()
     } catch (e) { notify(errMsg(e, 'Failed to reset password'), 'error') }
   }

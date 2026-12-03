@@ -18,8 +18,8 @@ interface F {
 
 export interface NewCreds {
   name: string
-  employeeId: string
-  username: string
+  employeeId: string // login ID
+  mobile: string
   password: string
 }
 
@@ -98,7 +98,7 @@ export default function StaffForm({ open, executiveId, onClose, onSaved }: Props
         onSaved()
       } else {
         const r = await api.post('/lead/executives', payload)
-        onSaved({ name: data.name, employeeId: r.data.employee_id, username: r.data.username, password: r.data.password })
+        onSaved({ name: data.name, employeeId: r.data.employee_id, mobile: r.data.mobile || data.mobile, password: r.data.password })
       }
     } catch (e) {
       setError(errMsg(e, 'Failed to save executive'))

@@ -3,6 +3,7 @@ export type Role = 'super_admin' | 'sales_executive'
 export interface User {
   id: number
   employee_id: string
+  company_id?: number | null // a super admin with a company manages only that company
   name: string
   mobile: string
   email: string | null
